@@ -1514,6 +1514,162 @@ abstract class AppLocalizations {
   /// **'Delete bookmark'**
   String get readerDeleteBookmark;
 
+  /// No description provided for @readingHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Read record'**
+  String get readingHistoryTitle;
+
+  /// No description provided for @readingHistoryLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to load reading history. Try again.'**
+  String get readingHistoryLoadError;
+
+  /// No description provided for @readingHistorySearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get readingHistorySearch;
+
+  /// No description provided for @readingHistorySort.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort'**
+  String get readingHistorySort;
+
+  /// No description provided for @readingHistorySortByName.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by name'**
+  String get readingHistorySortByName;
+
+  /// No description provided for @readingHistorySortByDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by reading duration'**
+  String get readingHistorySortByDuration;
+
+  /// No description provided for @readingHistorySortByLastRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by read time'**
+  String get readingHistorySortByLastRead;
+
+  /// No description provided for @readingHistoryMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'More menu'**
+  String get readingHistoryMenu;
+
+  /// No description provided for @readingHistoryEnableRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable record'**
+  String get readingHistoryEnableRecord;
+
+  /// No description provided for @readingHistorySimpleLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Simple layout'**
+  String get readingHistorySimpleLayout;
+
+  /// No description provided for @readingHistoryUseDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Show days'**
+  String get readingHistoryUseDays;
+
+  /// No description provided for @readingHistoryShowSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Show seconds'**
+  String get readingHistoryShowSeconds;
+
+  /// No description provided for @readingHistoryFixedCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin summary card'**
+  String get readingHistoryFixedCard;
+
+  /// No description provided for @readingHistoryClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear records'**
+  String get readingHistoryClear;
+
+  /// No description provided for @readingHistoryTotalTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Total read time'**
+  String get readingHistoryTotalTime;
+
+  /// No description provided for @readingHistoryAchievement.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading achievements'**
+  String get readingHistoryAchievement;
+
+  /// No description provided for @readingHistoryBookCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Read {count} books'**
+  String readingHistoryBookCount(int count);
+
+  /// No description provided for @readingHistoryTotalDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Total {duration}'**
+  String readingHistoryTotalDuration(String duration);
+
+  /// No description provided for @readingHistoryAuthor.
+  ///
+  /// In en, this message translates to:
+  /// **'Author: {author}'**
+  String readingHistoryAuthor(String author);
+
+  /// No description provided for @readingHistoryNoChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'No chapter data'**
+  String get readingHistoryNoChapter;
+
+  /// No description provided for @readingHistoryNoAuthor.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown author'**
+  String get readingHistoryNoAuthor;
+
+  /// No description provided for @readingHistoryLegacyAuthors.
+  ///
+  /// In en, this message translates to:
+  /// **'Legacy combined record: {authors}'**
+  String readingHistoryLegacyAuthors(String authors);
+
+  /// No description provided for @readingHistoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No reading records'**
+  String get readingHistoryEmpty;
+
+  /// No description provided for @readingHistoryDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure to delete {target}?'**
+  String readingHistoryDeleteConfirm(String target);
+
+  /// No description provided for @readingHistoryRemoveAuthor.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove author name'**
+  String get readingHistoryRemoveAuthor;
+
+  /// No description provided for @readingHistoryRemoveAuthorConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove \"{author}\" and keep all reading time? If a record for the remaining author already exists, their reading times will be combined.'**
+  String readingHistoryRemoveAuthorConfirm(String author);
+
   /// No description provided for @rssTitle.
   ///
   /// In en, this message translates to:

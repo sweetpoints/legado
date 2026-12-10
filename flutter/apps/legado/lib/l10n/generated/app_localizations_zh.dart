@@ -738,6 +738,96 @@ class AppLocalizationsZh extends AppLocalizations {
   String get readerDeleteBookmark => '删除书签';
 
   @override
+  String get readingHistoryTitle => '阅读记录';
+
+  @override
+  String get readingHistoryLoadError => '无法加载阅读记录，请重试。';
+
+  @override
+  String get readingHistorySearch => '搜索';
+
+  @override
+  String get readingHistorySort => '排序';
+
+  @override
+  String get readingHistorySortByName => '名称排序';
+
+  @override
+  String get readingHistorySortByDuration => '阅读时长排序';
+
+  @override
+  String get readingHistorySortByLastRead => '阅读时间排序';
+
+  @override
+  String get readingHistoryMenu => '更多菜单';
+
+  @override
+  String get readingHistoryEnableRecord => '开启记录';
+
+  @override
+  String get readingHistorySimpleLayout => '简洁布局';
+
+  @override
+  String get readingHistoryUseDays => '按天统计';
+
+  @override
+  String get readingHistoryShowSeconds => '显示秒数';
+
+  @override
+  String get readingHistoryFixedCard => '固定卡片';
+
+  @override
+  String get readingHistoryClear => '清除记录';
+
+  @override
+  String get readingHistoryTotalTime => '总阅读时间';
+
+  @override
+  String get readingHistoryAchievement => '累计阅读成就';
+
+  @override
+  String readingHistoryBookCount(int count) {
+    return '已读 $count 本书';
+  }
+
+  @override
+  String readingHistoryTotalDuration(String duration) {
+    return '共阅读 $duration';
+  }
+
+  @override
+  String readingHistoryAuthor(String author) {
+    return '作者：$author';
+  }
+
+  @override
+  String get readingHistoryNoChapter => '暂无章节数据';
+
+  @override
+  String get readingHistoryNoAuthor => '暂无作者数据';
+
+  @override
+  String readingHistoryLegacyAuthors(String authors) {
+    return '旧版合并记录：$authors';
+  }
+
+  @override
+  String get readingHistoryEmpty => '暂无阅读记录';
+
+  @override
+  String readingHistoryDeleteConfirm(String target) {
+    return '是否确认删除 $target？';
+  }
+
+  @override
+  String get readingHistoryRemoveAuthor => '移除作者名称';
+
+  @override
+  String readingHistoryRemoveAuthorConfirm(String author) {
+    return '移除“$author”并保留全部阅读时长？如果剩余作者已有记录，将合并两份记录的阅读时长。';
+  }
+
+  @override
   String get rssTitle => '订阅';
 
   @override
