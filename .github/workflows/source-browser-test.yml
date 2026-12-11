@@ -196,6 +196,9 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
+          # 37.3.10 (channel-0 stable since 2026-11-19) regresses GPU emulation and
+          # freezes the device during Flutter rendering; 37.2.12 is the last known-good.
+          emulator-build: '16428233'
           # The generic AVD defaults to hardware Back/Home keys, which prevents SystemUI
           # from creating a navigation bar and attaching the real edge-back input monitor.
           pre-emulator-launch-script: |
