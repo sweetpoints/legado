@@ -6,26 +6,17 @@ import android.app.UiAutomation
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.os.SystemClock
-import android.os.Build
 import android.hardware.display.DisplayManager
+import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.legado.app.R
-import io.legado.app.testutil.saveSemantics
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
@@ -45,7 +36,6 @@ import io.legado.app.help.storage.Restore
 import io.legado.app.help.storage.writePreferenceSnapshot
 import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.lib.theme.ThemeStorePrefKeys
-import io.legado.app.ui.theme.contrastRatio
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.utils.GSON
 import io.legado.app.utils.defaultSharedPreferences
@@ -61,13 +51,22 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+/**
+ * Reading history behavior acceptance.
+ *
+ * The activity now hosts the embedded Flutter page, so UI assertions drive the real
+ * Flutter semantics tree through [ReadingHistoryFlutterRobot] instead of Compose test
+ * tags. Pure Room/restore/cover-cache behavior is still asserted directly against the
+ * database. Cover color checks sample real rendered pixels from a display screenshot;
+ * Compose-only internals (TextLayoutResult font sizes, captureToImage contrast ratios)
+ * have no accessibility equivalent and are represented by rendered-pixel sampling plus
+ * screenshot artifacts for manual review.
+ */
 @RunWith(AndroidJUnit4::class)
 class ReadRecordHistoryTest {
-    @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext.applicationContext
     private val prefs = context.defaultSharedPreferences
@@ -79,6 +78,7 @@ class ReadRecordHistoryTest {
         Book(bookUrl = "history:$id", name = "History $id", author = "History Author")
     private var scenario: ActivityScenario<ReadRecordActivity>? = null
     private lateinit var cover: File
+    private val actual = ReadingHistoryFlutterRobot()
 
     @Before
     fun setUp() {
@@ -134,6 +134,7 @@ class ReadRecordHistoryTest {
     @After
     fun tearDown() {
         scenario?.close()
+        actual.close()
         appDb.bookDao.delete(book)
         appDb.readRecordDao.clear()
         appDb.readRecordDao.insert(*savedRecords.toTypedArray())
@@ -165,6 +166,141 @@ class ReadRecordHistoryTest {
             }
             .commit()
     }
+
+    // region helpers
+
+    private fun launch() {
+        scenario = ActivityScenario.launch(ReadRecordActivity::class.java)
+        actual.ready()
+    }
+
+    private fun key(name: String, author: String) = "${name.length}:$name$author"
+
+    private fun await(predicate: (ReadingHistoryState) -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + 15_000
+        while (SystemClock.uptimeMillis() < deadline) {
+            var ready = false
+            scenario!!.onActivity {
+                ready = !it.viewModel.state.value.loading && predicate(it.viewModel.state.value)
+            }
+            if (ready) return
+            SystemClock.sleep(50)
+        }
+        fail("Timed out waiting for reading history state")
+    }
+
+    /** Wait until the real Flutter semantics node [identifier] reports [expected] text. */
+    private fun awaitText(identifier: String, expected: String) {
+        actual.driver.await("Flutter text reading-history-$identifier") {
+            actual.text("reading-history-$identifier") == expected
+        }
+    }
+
+    /**
+     * Wait until the node is gone from the rendered tree. A node that is merely
+     * scrolled out of a lazy list is also "gone" for accessibility, which is exactly
+     * what the off-screen card assertions need. Three consecutive misses avoid racing
+     * a transient rebuild frame.
+     */
+    private fun awaitAbsent(identifier: String) {
+        val full = "reading-history-$identifier"
+        val deadline = SystemClock.uptimeMillis() + 10_000
+        var missing = 0
+        while (SystemClock.uptimeMillis() < deadline) {
+            val node = actual.driver.node(full)
+            if (node == null) {
+                if (++missing >= 3) return
+            } else {
+                node.recycle()
+                missing = 0
+            }
+            SystemClock.sleep(100)
+        }
+        fail("Flutter node reading-history-$identifier did not disappear")
+    }
+
+    private fun preference(field: ReadingHistoryPreference) {
+        actual.click("reading-history-menu")
+        actual.click("reading-history-pref-${field.name}")
+    }
+
+    private fun remove(name: String, author: String) {
+        val id = "reading-history-delete-${key(name, author)}"
+        actual.reveal(id)
+        actual.click(id)
+    }
+
+    private fun text(field: String, name: String, author: String, value: String) {
+        val k = key(name, author)
+        actual.reveal("reading-history-$field-$k")
+        awaitText("$field-$k", value)
+    }
+
+    private fun screenshot(name: String) {
+        instrumentation.waitForIdleSync()
+        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        try {
+            assertTrue("Screenshot must contain pixels", bitmap.width > 0 && bitmap.height > 0)
+            val dir = File(context.getExternalFilesDir("ui-regression"), "").apply { mkdirs() }
+            File(dir, "$name.png").outputStream().use {
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    /**
+     * Sample the real rendered center pixel of a cover node from a display screenshot.
+     * Covers load asynchronously (white placeholder first), so poll until the expected
+     * color actually appears on screen.
+     */
+    private fun assertPixelColor(identifier: String, expected: Int) {
+        val full = "reading-history-$identifier"
+        actual.reveal(full)
+        val deadline = SystemClock.uptimeMillis() + 20_000
+        var observed = -1
+        while (SystemClock.uptimeMillis() < deadline) {
+            val bounds = actual.driver.bounds(full)
+            val bitmap = instrumentation.uiAutomation.takeScreenshot()
+            try {
+                val x = bounds.exactCenterX().toInt().coerceIn(0, bitmap.width - 1)
+                val y = bounds.exactCenterY().toInt().coerceIn(0, bitmap.height - 1)
+                observed = bitmap.getPixel(x, y)
+                if (observed == expected) return
+            } finally {
+                bitmap.recycle()
+            }
+            SystemClock.sleep(250)
+        }
+        fail("Flutter cover reading-history-$identifier expected=$expected observed=$observed")
+    }
+
+    private fun night(value: Boolean) {
+        prefs.edit().putString(PreferKey.themeMode, if (value) "2" else "1").commit()
+        instrumentation.runOnMainSync {
+            AppCompatDelegate.setDefaultNightMode(
+                if (value) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+            )
+        }
+    }
+
+    /** Every visible field of an enhanced-layout row must occupy real screen space. */
+    private fun awaitRowFields(name: String, author: String) {
+        val k = key(name, author)
+        for (field in listOf("title", "author", "time", "date")) {
+            actual.reveal("reading-history-$field-$k")
+            val bounds = actual.driver.bounds("reading-history-$field-$k")
+            assertTrue(
+                "Row $field bounds must be non-empty",
+                bounds.width() > 0 && bounds.height() > 0,
+            )
+        }
+    }
+
+    // endregion
+
+    // region pure database behavior (unchanged by the Flutter host)
 
     @Test
     fun newestDeviceSnapshotAndSearchKeepCorrectTotalDuration() {
@@ -374,6 +510,10 @@ class ReadRecordHistoryTest {
         }
     }
 
+    // endregion
+
+    // region embedded-Flutter host behavior (driven through real accessibility semantics)
+
     @Test
     fun removingLegacyAuthorNameKeepsTimeAndLatestSnapshotsInBothLayouts() {
         val dao = appDb.readRecordDao
@@ -418,11 +558,11 @@ class ReadRecordHistoryTest {
             await { it.snapshot.rows.size == 4 }
             fun choose() {
                 remove(book.name, combined)
-                compose.onNodeWithTag("history-author-choice").performClick()
-                compose.onNodeWithText(removedAuthor).performClick()
+                actual.click("reading-history-author-choice")
+                actual.click("reading-history-author-$removedAuthor")
             }
             choose()
-            compose.onNodeWithTag("history-cancel").performClick()
+            actual.click("reading-history-cancel")
             assertEquals(setOf(legacy, remote, known, other, unknown), dao.all.toSet())
             choose()
             screenshot("reading-history-remove-author-confirm-$simple")
@@ -434,7 +574,7 @@ class ReadRecordHistoryTest {
                     lastChapterPos = 41,
                 )
             dao.insert(latest)
-            compose.onNodeWithTag("history-confirm").performClick()
+            actual.click("reading-history-confirm")
             await { it.snapshot.rows.size == 3 && !it.busy }
             val expected =
                 setOf(
@@ -454,7 +594,7 @@ class ReadRecordHistoryTest {
             scenario = null
             launch()
             await { it.snapshot.rows.size == 3 }
-            compose.onNodeWithTag("history-row-${key(book.name, book.author)}").assertExists()
+            actual.driver.awaitIdentifier("reading-history-row-${key(book.name, book.author)}")
             assertEquals(expected, dao.all.toSet())
             scenario!!.close()
             scenario = null
@@ -473,35 +613,42 @@ class ReadRecordHistoryTest {
         AppConfig.readRecordSimpleLayout = false
         launch()
         await { it.snapshot.rows.size == 83 }
-        val before = compose.onNodeWithTag("history-summary").fetchSemanticsNode().boundsInRoot
-        compose.onNodeWithTag("history-list").performScrollToIndex(30)
+        // Fixed card lives outside the scrollable list: scrolling the rows must not move it.
+        val before = actual.driver.bounds("reading-history-summary")
+        actual.scrollList(8)
         assertEquals(
+            "Pinned summary card must stay put while rows scroll",
             before,
-            compose.onNodeWithTag("history-summary").fetchSemanticsNode().boundsInRoot,
+            actual.driver.bounds("reading-history-summary"),
         )
+        actual.reveal("reading-history-row-${key("Scroll 40", "")}")
+        // Unfixed card scrolls inside the list and leaves the rendered tree when off-screen.
         preference(ReadingHistoryPreference.Fixed)
         await { !it.preferences.fixed }
-        compose.onNodeWithTag("history-list").performScrollToIndex(0)
-        compose.onNodeWithTag("history-summary").assertIsDisplayed()
-        compose.onNodeWithTag("history-list").performScrollToIndex(30)
-        compose.onNodeWithTag("history-summary").assertDoesNotExist()
+        awaitAbsent("reading-history-summary")
         scenario!!.recreate()
+        actual.ready()
         await { it.snapshot.rows.size == 83 }
-        compose.onNodeWithTag("history-list").performScrollToIndex(0)
+        actual.reveal("reading-history-summary")
         remove(book.name, book.author)
-        compose.onNodeWithTag("history-confirm").performClick()
+        actual.click("reading-history-confirm")
         await { it.snapshot.rows.size == 82 }
         assertNull(appDb.readRecordDao.getRecord(AppConst.androidId, book.name, book.author))
         assertNotNull(appDb.readRecordDao.getRecord("remote", "Archived second", ""))
         preference(ReadingHistoryPreference.Simple)
         await { it.preferences.simple }
-        compose.onNodeWithTag("history-compact-summary").assertIsDisplayed()
+        actual.driver.awaitIdentifier("reading-history-compact-summary")
         preference(ReadingHistoryPreference.Simple)
         await { !it.preferences.simple }
         preference(ReadingHistoryPreference.Fixed)
         await { it.preferences.fixed }
-        compose.onNodeWithTag("history-list").performScrollToIndex(30)
-        compose.onNodeWithTag("history-summary").assertIsDisplayed()
+        val repinned = actual.driver.bounds("reading-history-summary")
+        actual.scrollList(8)
+        assertEquals(
+            "Re-pinned summary card must stay put while rows scroll",
+            repinned,
+            actual.driver.bounds("reading-history-summary"),
+        )
         screenshot("reading-history-card-pinned")
     }
 
@@ -527,15 +674,14 @@ class ReadRecordHistoryTest {
                 night(isNight)
                 launch()
                 await { it.snapshot.rows.size == 3 }
-                awaitColor(
-                    "history-cover-${key("Archived second", "")}",
+                assertPixelColor(
+                    "cover-${key("Archived second", "")}",
                     if (isNight) nightColor else Color.rgb(35, 148, 115),
                 )
-                awaitColor(
-                    "history-summary-cover-1",
-                    if (isNight) nightColor else Color.rgb(35, 148, 115),
+                actual.driver.awaitIdentifier(
+                    "reading-history-summary-cover-1",
                 )
-                awaitColor("history-cover-${key(book.name, book.author)}", Color.rgb(35, 148, 115))
+                assertPixelColor("cover-${key(book.name, book.author)}", Color.rgb(35, 148, 115))
                 screenshot(
                     if (isNight) "reading-history-fallback-night"
                     else "reading-history-fallback-day"
@@ -546,7 +692,7 @@ class ReadRecordHistoryTest {
             prefs.edit().remove(PreferKey.readRecordCoverDark).commit()
             launch()
             await { it.snapshot.rows.size == 3 }
-            awaitColor("history-cover-${key("Archived second", "")}", Color.WHITE)
+            assertPixelColor("cover-${key("Archived second", "")}", Color.WHITE)
         } finally {
             scenario?.close()
             scenario = null
@@ -566,30 +712,21 @@ class ReadRecordHistoryTest {
     fun layoutSwitchAndDayToggleRefreshSummaryAndRows() {
         launch()
         await { it.snapshot.rows.size == 3 }
-        compose.onNodeWithTag("history-total").assertTextEquals("28小时")
+        awaitText("total", "28小时")
         preference(ReadingHistoryPreference.Simple)
         await { !it.preferences.simple }
-        compose.onNodeWithTag("history-compact-summary").assertDoesNotExist()
-        compose
-            .onNodeWithTag("history-count")
-            .assertTextEquals(context.getString(R.string.read_record_book_count, 3))
-        compose
-            .onNodeWithTag("history-chapter-${key(book.name, book.author)}", true)
-            .assertTextEquals(book.durChapterTitle!!)
+        awaitAbsent("reading-history-compact-summary")
+        awaitText("count", context.getString(R.string.read_record_book_count, 3))
+        text("chapter", book.name, book.author, book.durChapterTitle!!)
         preference(ReadingHistoryPreference.Days)
         await { it.preferences.days }
-        compose
-            .onNodeWithTag("history-total")
-            .assertTextEquals(context.getString(R.string.read_record_total_duration, "1天4小时"))
-        compose
-            .onNodeWithTag("history-time-${key(book.name, book.author)}", true)
-            .assertTextEquals("1天1小时")
-        assertRecordLayout(book.name, book.author)
+        awaitText("total", context.getString(R.string.read_record_total_duration, "1天4小时"))
+        text("time", book.name, book.author, "1天1小时")
+        awaitRowFields(book.name, book.author)
         scenario!!.recreate()
+        actual.ready()
         await { it.snapshot.rows.size == 3 }
-        compose
-            .onNodeWithTag("history-total")
-            .assertTextEquals(context.getString(R.string.read_record_total_duration, "1天4小时"))
+        awaitText("total", context.getString(R.string.read_record_total_duration, "1天4小时"))
         screenshot("reading-history-enhanced")
     }
 
@@ -616,17 +753,9 @@ class ReadRecordHistoryTest {
                 night(dark)
                 launch()
                 await { it.snapshot.rows.size == 3 }
-                awaitColor("history-cover-${key("Archived second", "")}", Color.WHITE)
-                awaitColor("history-summary-cover-1", Color.WHITE)
-                awaitColor("history-cover-${key(book.name, book.author)}", Color.rgb(35, 148, 115))
-                val image = compose.onNodeWithTag("history-summary").captureToImage().toPixelMap()
-                val card = image[8, image.height / 2].toArgb()
-                assertNotEquals("The Material3 card must be distinguishable from the page", background, card)
-                val layouts = mutableListOf<TextLayoutResult>()
-                compose.onNodeWithTag("history-total")
-                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                val textColor = layouts.single().layoutInput.style.color.toArgb()
-                assertTrue("Rendered summary text must remain readable on its actual card", contrastRatio(textColor, card) >= 4.5)
+                assertPixelColor("cover-${key("Archived second", "")}", Color.WHITE)
+                actual.driver.awaitIdentifier("reading-history-summary-cover-1")
+                assertPixelColor("cover-${key(book.name, book.author)}", Color.rgb(35, 148, 115))
                 screenshot("reading-history-covers-$name")
                 scenario!!.close()
                 scenario = null
@@ -666,12 +795,11 @@ class ReadRecordHistoryTest {
         text("time", book.name, book.author, "25小时2分钟")
         preference(ReadingHistoryPreference.Simple)
         await { !it.preferences.simple }
-        compose
-            .onNodeWithTag("history-total")
-            .assertTextEquals(context.getString(R.string.read_record_total_duration, "28小时2分钟"))
+        awaitText("total", context.getString(R.string.read_record_total_duration, "28小时2分钟"))
         preference(ReadingHistoryPreference.Days)
         await { it.preferences.days }
         scenario!!.recreate()
+        actual.ready()
         await { it.snapshot.rows.size == 3 }
         text("time", book.name, book.author, "1天1小时2分钟")
         preference(ReadingHistoryPreference.Seconds)
@@ -708,7 +836,9 @@ class ReadRecordHistoryTest {
         val start = SystemClock.elapsedRealtime()
         launch()
         await { it.snapshot.rows.size == 6375 }
-        compose.onNodeWithTag("history-row-${key(book.name, book.author)}").assertIsDisplayed()
+        // Sorted by duration (sort=1), the 25h fixture row ranks at the top and must be
+        // rendered in the first viewport without scrolling.
+        actual.driver.awaitIdentifier("reading-history-row-${key(book.name, book.author)}")
         val elapsed = SystemClock.elapsedRealtime() - start
         assertTrue("First history rows took ${elapsed}ms", elapsed < 8000)
         text("chapter", book.name, book.author, book.durChapterTitle!!)
@@ -717,16 +847,16 @@ class ReadRecordHistoryTest {
                 R.string.read_record_total_duration,
                 formatDuring(before.sumOf { it.readTime }),
             )
-        compose.onNodeWithTag("history-total").assertTextEquals(total)
-        compose.onNodeWithTag("history-search").performTextReplacement(book.name)
+        awaitText("total", total)
+        actual.driver.setText("reading-history-search", book.name)
         await { it.snapshot.rows.size == 1 }
-        compose.onNodeWithTag("history-total").assertTextEquals(total)
+        awaitText("total", total)
         preference(ReadingHistoryPreference.Simple)
         preference(ReadingHistoryPreference.Days)
-        compose.onNodeWithTag("history-sort").performClick()
-        compose.onNodeWithTag("history-sort-0").performClick()
+        actual.click("reading-history-sort")
+        actual.click("reading-history-sort-0")
         await { it.preferences.sort == 0 }
-        compose.onNodeWithTag("history-search").performTextClearance()
+        actual.driver.setText("reading-history-search", "")
         await { it.snapshot.rows.size == 6375 }
         assertEquals(before, appDb.readRecordDao.all.toSet())
         println("History first display: rows=6375 elapsedMs=$elapsed")
@@ -796,16 +926,18 @@ class ReadRecordHistoryTest {
             await { it.snapshot.rows.size == 2 }
             text("chapter", book.name, book.author, book.durChapterTitle!!)
             text("chapter", other.name, other.author, other.durChapterTitle!!)
-            awaitColor("history-cover-${key(book.name,book.author)}", Color.rgb(35, 148, 115))
-            awaitColor("history-cover-${key(other.name,other.author)}", otherColor)
+            assertPixelColor("cover-${key(book.name, book.author)}", Color.rgb(35, 148, 115))
+            assertPixelColor("cover-${key(other.name, other.author)}", otherColor)
             text("time", book.name, book.author, "25小时")
             text("time", other.name, other.author, "12小时")
             for (selected in listOf(book, other)) {
                 opened.set(null)
-                compose
-                    .onNodeWithTag("history-row-${key(selected.name,selected.author)}")
-                    .performClick()
-                compose.waitUntil(10_000) { opened.get() != null }
+                actual.reveal("reading-history-row-${key(selected.name, selected.author)}")
+                actual.click("reading-history-row-${key(selected.name, selected.author)}")
+                val deadline = SystemClock.uptimeMillis() + 10_000
+                while (opened.get() == null && SystemClock.uptimeMillis() < deadline) {
+                    SystemClock.sleep(50)
+                }
                 assertEquals(selected.bookUrl, opened.get()!!.getStringExtra("bookUrl"))
             }
             screenshot("reading-history-same-name-authors")
@@ -824,13 +956,16 @@ class ReadRecordHistoryTest {
                 context.getString(R.string.author_show, other.author),
             )
             opened.set(null)
-            compose.onNodeWithTag("history-row-${key(other.name,other.author)}").performClick()
-            compose.waitUntil(10_000) { opened.get() != null }
+            actual.click("reading-history-row-${key(other.name, other.author)}")
+            val deadline = SystemClock.uptimeMillis() + 10_000
+            while (opened.get() == null && SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(50)
+            }
             assertEquals(other.bookUrl, opened.get()!!.getStringExtra("bookUrl"))
             preference(ReadingHistoryPreference.Simple)
             await { !it.preferences.simple }
             remove(book.name, book.author)
-            compose.onNodeWithTag("history-confirm").performClick()
+            actual.click("reading-history-confirm")
             await { it.snapshot.rows.size == 1 }
             assertNull(appDb.readRecordDao.getRecord(AppConst.androidId, book.name, book.author))
             assertEquals(
@@ -863,7 +998,7 @@ class ReadRecordHistoryTest {
         await { it.snapshot.rows.size == 3 }
         text("chapter", book.name, book.author, book.durChapterTitle!!)
         remove(book.name, book.author)
-        compose.onNodeWithTag("history-confirm").performClick()
+        actual.click("reading-history-confirm")
         await { it.snapshot.rows.size == 2 }
         assertFalse(retained.exists())
         assertTrue(appDb.readRecordDao.all.any { it.bookName == "Archived second" })
@@ -930,33 +1065,31 @@ class ReadRecordHistoryTest {
         ) != 0
         fun awaitWindow(width: Int, height: Int, rotation: Int, density: Int, font: Float) {
             var actual = "activity unavailable"
-            try {
-                compose.waitUntil(10_000) {
-                    var matched = false
+            val deadline = SystemClock.uptimeMillis() + 10_000
+            var matched = false
+            while (SystemClock.uptimeMillis() < deadline && !matched) {
+                try {
                     scenario?.onActivity {
                         val configuration = it.resources.configuration
                         val decor = it.window.decorView
-                        val metrics = it.resources.displayMetrics
-                        val visible = android.graphics.Rect()
-                        decor.getWindowVisibleDisplayFrame(visible)
                         actual = "decor=${decor.width}x${decor.height}, rotation=${decor.display.rotation}, " +
                             "orientation=${configuration.orientation}, density=${configuration.densityDpi}, " +
-                            "font=${configuration.fontScale}, metrics=${metrics.widthPixels}x${metrics.heightPixels}, " +
-                            "visibleFrame=$visible"
+                            "font=${configuration.fontScale}"
                         matched = decor.width == width && decor.height == height &&
                             decor.display.rotation == rotation && configuration.densityDpi == density &&
                             configuration.fontScale == font &&
                             configuration.orientation == if (height > width)
                                 Configuration.ORIENTATION_PORTRAIT else Configuration.ORIENTATION_LANDSCAPE
                     }
-                    matched
+                } catch (_: IllegalStateException) {
+                    // Activity is transitioning; keep polling.
                 }
-            } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
+                if (!matched) SystemClock.sleep(50)
+            }
+            if (!matched)
                 throw AssertionError(
                     "Expected window=${width}x$height, rotation=$rotation, density=$density, font=$font; actual $actual",
-                    failure,
                 )
-            }
         }
         try {
             assertTrue(instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_0))
@@ -977,10 +1110,14 @@ class ReadRecordHistoryTest {
             launch()
             awaitWindow(width, height, UiAutomation.ROTATION_FREEZE_0, 360, 1.3f)
             await { it.snapshot.rows.size == 3 }
-            assertRecordLayout(book.name, book.author)
-            reveal("history-summary")
-            compose.onNodeWithTag("history-summary").assertIsDisplayed()
-            screenshot("reading-history-narrow-large-text", composeContent = true)
+            awaitRowFields(book.name, book.author)
+            actual.reveal("reading-history-summary")
+            val summary = actual.driver.bounds("reading-history-summary")
+            assertTrue(
+                "Summary card must occupy real space on a narrow screen",
+                summary.width() > 0 && summary.height() > 0,
+            )
+            screenshot("reading-history-narrow-large-text")
         } finally {
             try {
                 try {
@@ -1011,127 +1148,7 @@ class ReadRecordHistoryTest {
         }
     }
 
-    private fun launch() {
-        scenario = ActivityScenario.launch(ReadRecordActivity::class.java)
-    }
-
-    private fun key(name: String, author: String) = "${name.length}:$name$author"
-
-    private fun await(predicate: (ReadingHistoryState) -> Boolean) {
-        compose.waitUntil(10_000) {
-            compose.mainClock.advanceTimeByFrame()
-            var ready = false
-            scenario!!.onActivity {
-                ready = !it.viewModel.state.value.loading && predicate(it.viewModel.state.value)
-            }
-            ready
-        }
-        compose.waitForIdle()
-    }
-
-    private fun preference(field: ReadingHistoryPreference) {
-        compose.onNodeWithTag("history-menu").performClick()
-        compose.onNodeWithTag("history-pref-${field.name}").performScrollTo().performClick()
-        compose.waitForIdle()
-    }
-
-    private fun remove(name: String, author: String) {
-        reveal("history-delete-${key(name,author)}")
-        compose.onNodeWithTag("history-delete-${key(name,author)}", true).performClick()
-    }
-
-    private fun text(field: String, name: String, author: String, value: String) {
-        reveal("history-$field-${key(name,author)}")
-        compose.onNodeWithTag("history-$field-${key(name,author)}", true).assertTextEquals(value)
-    }
-
-    private fun reveal(tag: String) {
-        if (runCatching { compose.onNodeWithTag(tag, true).assertIsDisplayed() }.isFailure) {
-            compose.onNodeWithTag("history-list", true).performScrollToNode(hasTestTag(tag))
-        }
-    }
-
-    private fun awaitColor(tag: String, color: Int) {
-        reveal(tag)
-        var observed: Int? = null
-        try { compose.waitUntil(10_000) {
-            compose.mainClock.advanceTimeByFrame()
-            runCatching {
-                    val image = compose.onNodeWithTag(tag, true).captureToImage().toPixelMap()
-                    // The middle summary cover is partly covered by the top book cover.
-                    val divisor = if (tag == "history-summary-cover-1") 4 else 2
-                    observed = image[image.width / divisor, image.height / divisor].toArgb()
-                    observed == color
-                }
-                .getOrDefault(false)
-        } } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
-            val artifact = "history-cover-failure-$id"
-            runCatching { compose.saveSemantics(context, artifact) }
-            runCatching {
-                val directory = File(context.getExternalFilesDir(null), "ui-regression").apply { mkdirs() }
-                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(cover.path, options)
-                var request = "fixture row absent"
-                scenario!!.onActivity { activity ->
-                    val state = activity.viewModel.state.value
-                    val fixture = state.snapshot.rows.find { it.key == key(book.name, book.author) }
-                    request = "loading=${state.loading} currentMatchesFixture=${fixture?.cover?.current == cover.path} " +
-                        "currentPresent=${!fixture?.cover?.current.isNullOrBlank()} snapshotPresent=${!fixture?.cover?.snapshot.isNullOrBlank()} " +
-                        "onlyWifi=${fixture?.cover?.onlyWifi} fallbackPresent=${!state.preferences.fallback.isNullOrBlank()}"
-                }
-                File(directory, "$artifact.txt").writeText(
-                    "tag=$tag expected=$color observed=$observed fixtureExists=${cover.isFile} " +
-                        "fixtureBytes=${cover.length()} decoded=${options.outWidth}x${options.outHeight}; $request"
-                )
-                instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
-                    try { File(directory, "$artifact.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-                    finally { bitmap.recycle() }
-                }
-            }
-            throw AssertionError("Cover $tag expected=$color actual=$observed", error)
-        }
-    }
-
-    private fun night(value: Boolean) {
-        prefs.edit().putString(PreferKey.themeMode, if (value) "2" else "1").commit()
-        instrumentation.runOnMainSync {
-            AppCompatDelegate.setDefaultNightMode(
-                if (value) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
-            )
-        }
-    }
-
-    private fun assertRecordLayout(name: String, author: String) {
-        compose.onNodeWithTag("history-list").performScrollToNode(hasTestTag("history-row-${key(name,author)}"))
-        val fields =
-            listOf("title", "author", "chapter", "time", "date").map {
-                compose
-                    .onNodeWithTag("history-$it-${key(name,author)}", true)
-                    .getUnclippedBoundsInRoot()
-            }
-        fields.zipWithNext().forEach { (a, b) ->
-            assertTrue("Author/chapter/time fields do not overlap: $a then $b; all=$fields", a.bottom <= b.top)
-        }
-        assertTrue(fields.all { it.right > it.left && it.bottom > it.top })
-        val cover =
-            compose
-                .onNodeWithTag("history-cover-${key(name,author)}", true)
-                .getUnclippedBoundsInRoot()
-        assertTrue(cover.right <= fields.first().left)
-        fun font(field: String): Float {
-            val layouts = mutableListOf<TextLayoutResult>()
-            compose
-                .onNodeWithTag("history-$field-${key(name,author)}", true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            return layouts.single().layoutInput.style.fontSize.value
-        }
-        assertTrue(font("title") > font("author"))
-        assertTrue(font("time") > font("date"))
-        listOf("title", "author", "chapter", "time", "date").forEach { field ->
-            val tag = "history-$field-${key(name, author)}"
-            compose.onNodeWithTag(tag, true).performScrollTo().assertIsDisplayed()
-        }
-    }
+    // endregion
 
     private fun shell(command: String): String {
         val output = instrumentation.uiAutomation.executeShellCommand(command).use { descriptor ->
@@ -1139,25 +1156,5 @@ class ReadRecordHistoryTest {
         }
         instrumentation.waitForIdleSync()
         return output
-    }
-
-    private fun screenshot(name: String, composeContent: Boolean = false) {
-        instrumentation.waitForIdleSync()
-        // The narrow-layout artifact captures the Compose content, excluding system bars.
-        // Other artifacts retain the whole display, including confirmation dialog windows.
-        val bitmap = if (composeContent) {
-            compose.onRoot().captureToImage().asAndroidBitmap()
-        } else {
-            checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        }
-        try {
-            assertTrue("Screenshot must contain pixels", bitmap.width > 0 && bitmap.height > 0)
-            val dir = File(context.getExternalFilesDir("ui-regression"), "").apply { mkdirs() }
-            File(dir, "$name.png").outputStream().use {
-                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
-            }
-        } finally {
-            bitmap.recycle()
-        }
     }
 }

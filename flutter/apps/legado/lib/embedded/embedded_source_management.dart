@@ -32,6 +32,7 @@ import 'txt_toc_manager/txt_toc_manager_page.dart';
 import 'named_groups/named_groups_page.dart';
 import 'bookmark_editor/bookmark_editor_page.dart';
 import 'all_bookmarks/all_bookmarks_page.dart';
+import 'reading_history/reading_history_page.dart';
 import 'app_logs/app_logs_page.dart';
 import 'crash_logs/crash_logs_page.dart';
 
@@ -56,6 +57,7 @@ Future<EmbeddedSourceConfiguration> embeddedSourceConfiguration(Ref ref) async {
       ![
         '/bookmark-editor',
         '/all-bookmarks',
+        '/reading-history',
         '/app-logs',
         '/crash-logs',
         '/highlight-manager',
@@ -116,6 +118,10 @@ GoRouter embeddedSourceRouter(Ref ref) {
       GoRoute(
         path: '/all-bookmarks',
         builder: (_, _) => const AllBookmarksPage(),
+      ),
+      GoRoute(
+        path: '/reading-history',
+        builder: (_, _) => const ReadingHistoryPage(),
       ),
       GoRoute(path: '/app-logs', builder: (_, _) => const AppLogsPage()),
       GoRoute(path: '/crash-logs', builder: (_, _) => const CrashLogsPage()),

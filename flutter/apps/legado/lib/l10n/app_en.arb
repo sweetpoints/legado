@@ -301,6 +301,74 @@
       }
     }
   },
+  "readingHistoryTitle": "Read record",
+  "readingHistoryLoadError": "Unable to load reading history. Try again.",
+  "readingHistorySearch": "Search",
+  "readingHistorySort": "Sort",
+  "readingHistorySortByName": "Sort by name",
+  "readingHistorySortByDuration": "Sort by reading duration",
+  "readingHistorySortByLastRead": "Sort by read time",
+  "readingHistoryMenu": "More menu",
+  "readingHistoryEnableRecord": "Enable record",
+  "readingHistorySimpleLayout": "Simple layout",
+  "readingHistoryUseDays": "Show days",
+  "readingHistoryShowSeconds": "Show seconds",
+  "readingHistoryFixedCard": "Pin summary card",
+  "readingHistoryClear": "Clear records",
+  "readingHistoryTotalTime": "Total read time",
+  "readingHistoryAchievement": "Reading achievements",
+  "readingHistoryBookCount": "Read {count} books",
+  "@readingHistoryBookCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readingHistoryTotalDuration": "Total {duration}",
+  "@readingHistoryTotalDuration": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "readingHistoryAuthor": "Author: {author}",
+  "@readingHistoryAuthor": {
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "readingHistoryNoChapter": "No chapter data",
+  "readingHistoryNoAuthor": "Unknown author",
+  "readingHistoryLegacyAuthors": "Legacy combined record: {authors}",
+  "@readingHistoryLegacyAuthors": {
+    "placeholders": {
+      "authors": {
+        "type": "String"
+      }
+    }
+  },
+  "readingHistoryEmpty": "No reading records",
+  "readingHistoryDeleteConfirm": "Are you sure to delete {target}?",
+  "@readingHistoryDeleteConfirm": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "readingHistoryRemoveAuthor": "Remove author name",
+  "readingHistoryRemoveAuthorConfirm": "Remove \"{author}\" and keep all reading time? If a record for the remaining author already exists, their reading times will be combined.",
+  "@readingHistoryRemoveAuthorConfirm": {
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
   "rssTitle": "Subscriptions",
   "rssAddTooltip": "Add or import subscriptions",
   "rssEmpty": "Add an RSS/Atom URL or import legacy subscription JSON",

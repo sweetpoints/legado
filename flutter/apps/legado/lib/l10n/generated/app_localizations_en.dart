@@ -765,6 +765,97 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readerDeleteBookmark => 'Delete bookmark';
 
   @override
+  String get readingHistoryTitle => 'Read record';
+
+  @override
+  String get readingHistoryLoadError =>
+      'Unable to load reading history. Try again.';
+
+  @override
+  String get readingHistorySearch => 'Search';
+
+  @override
+  String get readingHistorySort => 'Sort';
+
+  @override
+  String get readingHistorySortByName => 'Sort by name';
+
+  @override
+  String get readingHistorySortByDuration => 'Sort by reading duration';
+
+  @override
+  String get readingHistorySortByLastRead => 'Sort by read time';
+
+  @override
+  String get readingHistoryMenu => 'More menu';
+
+  @override
+  String get readingHistoryEnableRecord => 'Enable record';
+
+  @override
+  String get readingHistorySimpleLayout => 'Simple layout';
+
+  @override
+  String get readingHistoryUseDays => 'Show days';
+
+  @override
+  String get readingHistoryShowSeconds => 'Show seconds';
+
+  @override
+  String get readingHistoryFixedCard => 'Pin summary card';
+
+  @override
+  String get readingHistoryClear => 'Clear records';
+
+  @override
+  String get readingHistoryTotalTime => 'Total read time';
+
+  @override
+  String get readingHistoryAchievement => 'Reading achievements';
+
+  @override
+  String readingHistoryBookCount(int count) {
+    return 'Read $count books';
+  }
+
+  @override
+  String readingHistoryTotalDuration(String duration) {
+    return 'Total $duration';
+  }
+
+  @override
+  String readingHistoryAuthor(String author) {
+    return 'Author: $author';
+  }
+
+  @override
+  String get readingHistoryNoChapter => 'No chapter data';
+
+  @override
+  String get readingHistoryNoAuthor => 'Unknown author';
+
+  @override
+  String readingHistoryLegacyAuthors(String authors) {
+    return 'Legacy combined record: $authors';
+  }
+
+  @override
+  String get readingHistoryEmpty => 'No reading records';
+
+  @override
+  String readingHistoryDeleteConfirm(String target) {
+    return 'Are you sure to delete $target?';
+  }
+
+  @override
+  String get readingHistoryRemoveAuthor => 'Remove author name';
+
+  @override
+  String readingHistoryRemoveAuthorConfirm(String author) {
+    return 'Remove \"$author\" and keep all reading time? If a record for the remaining author already exists, their reading times will be combined.';
+  }
+
+  @override
   String get rssTitle => 'Subscriptions';
 
   @override
