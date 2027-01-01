@@ -1,10 +1,9 @@
 name: Flutter Android Release
 
 on:
-  pull_request:
-    paths:
-      - 'flutter/**'
-      - '.github/workflows/flutter-app-android-release.yml'
+  # Pull requests already run the protected Test Build plus Flutter contracts
+  # and Android UI regression lanes. Keep this release build for master and
+  # explicit release verification instead of duplicating the PR build.
   push:
     branches: [master]
     paths:

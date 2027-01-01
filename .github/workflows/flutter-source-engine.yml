@@ -3,7 +3,21 @@ name: Flutter source engine
 on:
   pull_request:
     paths:
-      - 'flutter/**'
+      # Keep the long V8/AAR/emulator lane for source-engine changes.
+      # Flutter application UI changes are covered by flutter-app.yml and
+      # source-browser-test.yml.
+      - 'flutter/packages/source_*/**'
+      - 'flutter/modules/source_host/**'
+      - 'flutter/tool/v8/**'
+      - 'flutter/tool/check.sh'
+      - 'flutter/tool/test-android.sh'
+      - 'flutter/tool/prepare-android-aar.sh'
+      - 'flutter/tool/verify-android-aar.py'
+      - 'flutter/tool/verify-instrumentation.py'
+      - 'flutter/tool/verify-v8-migration-instrumentation.py'
+      - 'flutter/tool/test_*instrumentation*.py'
+      - 'flutter/tool/test_prepare_android_*.py'
+      - 'flutter/pubspec.yaml'
       - '.github/workflows/flutter-source-engine.yml'
       - '.github/actions/setup-android/**'
       - '.github/scripts/prepare-pdf-zoom-fixture.py'
