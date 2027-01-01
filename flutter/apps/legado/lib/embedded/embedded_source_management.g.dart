@@ -50,7 +50,7 @@ final class EmbeddedSourceConfigurationProvider
 }
 
 String _$embeddedSourceConfigurationHash() =>
-    r'8418f15ed79268064d7782e0c800e707b9785edc';
+    r'd95d9440fa634db4608985cabf0ebabf5541b3df';
 
 @ProviderFor(embeddedSourceBackend)
 final embeddedSourceBackendProvider = EmbeddedSourceBackendProvider._();
@@ -141,4 +141,4 @@ final class EmbeddedSourceRouterProvider
 }
 
 String _$embeddedSourceRouterHash() =>
-    r'037753bc0e107e7721beeb799f751a568fbd58b2';
+    r'4e1d906b5a5d4b98c58ff301001ec4819ca791c9';

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_app/features/reader/local_text_importer.dart';
 import 'package:legado_app/features/reader/reader_page.dart';
+import 'package:legado_app/features/reader/reader_pagination.dart';
 import 'package:legado_app/l10n/generated/app_localizations.dart';
 
 class MemoryLibrary implements LibraryRepository {
@@ -297,6 +298,81 @@ void main() {
       expect(library.records[book.url]!.name, '收藏书籍');
     },
   );
+
+  testWidgets(
+    'paginator keeps UTF-16 ranges contiguous across CRLF and emoji',
+    (tester) async {
+      const text = '第一行😀\r\n\r\n第二行\r\n第三行';
+      final pages = ReaderPaginator.layout(
+        text: text,
+        style: const TextStyle(fontSize: 20, height: 1),
+        textDirection: TextDirection.ltr,
+        textScaler: TextScaler.noScaling,
+        width: 240,
+        height: 24,
+      );
+      expect(pages.first.start, 0);
+      expect(pages.last.end, text.length);
+      for (var index = 1; index < pages.length; index++) {
+        expect(pages[index - 1].end, pages[index].start);
+      }
+      expect(
+        ReaderPaginator.pageForOffset(pages, text.indexOf('第三行')),
+        pages.length - 1,
+      );
+    },
+  );
+
+  testWidgets('paged reader saves page UTF-16 anchor and restores it', (
+    tester,
+  ) async {
+    final library = MemoryLibrary();
+    final text = List.generate(180, (index) => '第$index行：阅读分页恢复😀').join('\n');
+    final book = await LocalTextImporter.importText(
+      library,
+      name: '分页书',
+      text: text,
+    );
+    await tester.pumpWidget(app(library, book.url));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('阅读设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('分页阅读'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    final pageView = tester.widget<PageView>(
+      find.byKey(const Key('reader-scroll')),
+    );
+    expect(pageView.childrenDelegate.estimatedChildCount, greaterThan(1));
+    final pagedScroll = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byKey(const Key('reader-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    pagedScroll.position.jumpTo(pagedScroll.position.viewportDimension);
+    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    final saved = library.records[book.url]!.characterOffset;
+    expect(saved, greaterThan(0));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(app(library, book.url));
+    await tester.pumpAndSettle();
+    final restored = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byKey(const Key('reader-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(restored.position.pixels, greaterThan(0));
+    expect(library.records[book.url]!.characterOffset, saved);
+  });
 
   testWidgets(
     'uncached chapter retries and late result never saves after disposal',

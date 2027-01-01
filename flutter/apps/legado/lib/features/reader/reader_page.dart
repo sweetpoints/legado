@@ -8,10 +8,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'reader_state.dart';
 import 'reader_bookmarks.dart';
+import 'reader_pagination.dart';
 import '../../l10n/generated/app_localizations.dart';
 
-/// Continuous text reader. Positions are UTF-16 text offsets, never percentages
-/// or viewport pixels, so a saved position survives font and window changes.
+/// Text reader with optional pagination. Positions are UTF-16 text offsets,
+/// never percentages, page numbers, or viewport pixels.
 class ReaderPage extends ConsumerStatefulWidget {
   const ReaderPage({
     super.key,
@@ -82,11 +83,17 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
   AppLocalizations get _l10n => AppLocalizations.of(context);
   bool _settingsSaveFailed = false;
   bool _persistToLibrary = false;
+  bool _paged = false;
   int _request = 0;
   bool _restoring = false;
   Timer? _saveTimer;
   TextPainter? _painter;
   double? _layoutWidth;
+  List<ReaderPageRange> _pages = const [];
+  PageController? _pageController;
+  double? _pageLayoutWidth;
+  double? _pageLayoutHeight;
+  double? _pageLayoutScale;
   Future<void> _saveQueue = Future.value();
 
   void _change(VoidCallback action) => action();
@@ -143,7 +150,9 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
         await widget.repository.setting('reader.fontSize') ?? '',
       );
       final theme = await widget.repository.setting('reader.theme');
+      final pageMode = await widget.repository.setting('reader.pageMode');
       if (!mounted || request != _request) return;
+      _paged = pageMode == 'paged';
       _book = book;
       _chapters = chapters.where((chapter) => !chapter.isVolume).toList();
       if (_chapters.isEmpty) throw StateError(_l10n.readerTocEmpty);
@@ -180,6 +189,10 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
       _error = null;
       _loading = true;
       _layoutWidth = null;
+      _pages = const [];
+      _pageLayoutWidth = null;
+      _pageLayoutHeight = null;
+      _pageLayoutScale = null;
     });
     try {
       final chapter = _chapters[index];
@@ -219,7 +232,11 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
   }
 
   void _onScroll() {
-    if (_loading || _restoring || _painter == null || !_scroll.hasClients) {
+    if (_paged ||
+        _loading ||
+        _restoring ||
+        _painter == null ||
+        !_scroll.hasClients) {
       return;
     }
     final position = _painter!.getPositionForOffset(
@@ -291,6 +308,95 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
     });
   }
 
+  Widget _pagedReader({
+    required BoxConstraints constraints,
+    required TextStyle style,
+    required TextDirection textDirection,
+    required TextScaler textScaler,
+  }) {
+    final text = _text!;
+    final width = math.max(1.0, math.min(800.0, constraints.maxWidth) - 48);
+    final height = math.max(1.0, constraints.maxHeight - 48);
+    final scale = textScaler.scale(1);
+    final layoutChanged =
+        _pages.isEmpty ||
+        _pageLayoutWidth != width ||
+        _pageLayoutHeight != height ||
+        _pageLayoutScale != scale;
+    if (layoutChanged) {
+      _pages = ReaderPaginator.layout(
+        text: text,
+        style: style,
+        textDirection: textDirection,
+        textScaler: textScaler,
+        width: width,
+        height: height,
+      );
+      _pageLayoutWidth = width;
+      _pageLayoutHeight = height;
+      _pageLayoutScale = scale;
+    }
+    _painter?.dispose();
+    _painter = null;
+    final pageIndex = ReaderPaginator.pageForOffset(_pages, _offset);
+    final controller = _pageController ??= PageController(
+      initialPage: pageIndex,
+    );
+    if (layoutChanged) _restorePagedPage(pageIndex);
+    return Align(
+      alignment: Alignment.topCenter,
+      child: SizedBox(
+        width: math.min(800.0, constraints.maxWidth),
+        child: PageView.builder(
+          key: const Key('reader-scroll'),
+          controller: controller,
+          itemCount: _pages.length,
+          onPageChanged: (index) {
+            if (_restoring || _loading || index >= _pages.length) return;
+            final offset = _pages[index].start;
+            if (_offset == offset) return;
+            _offset = offset;
+            _saveTimer?.cancel();
+            _saveTimer = Timer(
+              const Duration(milliseconds: 350),
+              () => unawaited(_persist()),
+            );
+          },
+          itemBuilder: (context, index) {
+            final page = _pages[index];
+            return Padding(
+              padding: const EdgeInsets.all(24),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: SelectableText(
+                  text.substring(page.start, page.end),
+                  style: style,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _restorePagedPage(int pageIndex) {
+    final request = _request;
+    _restoring = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || request != _request || pageIndex >= _pages.length) {
+        _restoring = false;
+        return;
+      }
+      final controller = _pageController;
+      if (controller != null && controller.hasClients) {
+        final current = controller.page?.round();
+        if (current != pageIndex) controller.jumpToPage(pageIndex);
+      }
+      _restoring = false;
+    });
+  }
+
   Future<void> _settings() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -321,6 +427,10 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
                             _change(() {
                               _fontSize = value;
                               _layoutWidth = null;
+                              _pages = const [];
+                              _pageLayoutWidth = null;
+                              _pageLayoutHeight = null;
+                              _pageLayoutScale = null;
                             });
                             updateSheet(() {});
                           },
@@ -328,6 +438,19 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
                       ),
                       Text('${_fontSize.round()}'),
                     ],
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _paged,
+                    title: Text(_l10n.readerPagedReading),
+                    onChanged: (value) {
+                      _paged = value;
+                      _pages = const [];
+                      _pageLayoutWidth = null;
+                      _pageLayoutHeight = null;
+                      _pageLayoutScale = null;
+                      updateSheet(() {});
+                    },
                   ),
                   DropdownButton<String>(
                     value: _theme,
@@ -366,12 +489,17 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
     );
     if (!mounted) return;
     await _persistSettings();
+    if (mounted) setState(() {});
   }
 
   Future<void> _persistSettings() async {
     try {
       await widget.repository.setSetting('reader.fontSize', '$_fontSize');
       await widget.repository.setSetting('reader.theme', _theme);
+      await widget.repository.setSetting(
+        'reader.pageMode',
+        _paged ? 'paged' : 'continuous',
+      );
       if (mounted) {
         _settingsSaveFailed = false;
         _saveError = null;
@@ -643,14 +771,16 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
     WidgetsBinding.instance.removeObserver(this);
     _request++;
     _scroll.dispose();
+    _pageController?.dispose();
     _painter?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Scrolling updates the UTF-16 position without relaying out the whole
-    // chapter on each pointer frame. Visual state changes still rebuild here.
+    // Continuous scrolling updates the UTF-16 position without relaying out
+    // the whole chapter on each pointer frame. Visual state changes still
+    // rebuild here.
     ref.watch(
       readerStateProvider(_identity)
           .select((state) => state.copyWith(characterOffset: 0)),
@@ -765,6 +895,16 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
                                           color: theme.colorScheme.onSurface,
                                         ),
                                       );
+                                  if (_paged) {
+                                    return _pagedReader(
+                                      constraints: constraints,
+                                      style: style,
+                                      textDirection: Directionality.of(context),
+                                      textScaler: MediaQuery.textScalerOf(
+                                        context,
+                                      ),
+                                    );
+                                  }
                                   _painter?.dispose();
                                   _painter = TextPainter(
                                     text: TextSpan(text: _text!, style: style),

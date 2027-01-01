@@ -11,8 +11,8 @@
   "scope": {
     "screensAndRoutes": [
       "app/src/main/java/io/legado/app/ui/about/AboutScreen.kt",
-      "app/src/main/java/io/legado/app/ui/about/ReadingHistoryRoute.kt",
-      "app/src/main/java/io/legado/app/ui/about/ReadingHistoryScreen.kt",
+      "app/src/main/java/io/legado/app/ui/about/ReadingHistoryLegacyRoute.kt",
+      "app/src/main/java/io/legado/app/ui/about/ReadingHistoryLegacyScreen.kt",
       "app/src/main/java/io/legado/app/ui/about/UpdateDialogRoute.kt",
       "app/src/main/java/io/legado/app/ui/about/UpdateDialogScreen.kt",
       "app/src/main/java/io/legado/app/ui/association/AddBookLinkRoute.kt",
