@@ -15,18 +15,6 @@ concurrency:
 
 jobs:
 
-  prepare:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.set-ver.outputs.version }}
-      versionL: ${{ steps.set-ver.outputs.versionL }}
-    steps:
-      - id: set-ver
-        run: |
-          version="3.$(TZ=Asia/Shanghai date +%y%m%d%H)"
-          echo "version=$version" >> $GITHUB_OUTPUT
-          echo "versionL=$version" >> $GITHUB_OUTPUT
-
   unit-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -49,7 +37,6 @@ jobs:
           if-no-files-found: warn
 
   build:
-    needs: prepare
     strategy:
       matrix:
         product: [app]
@@ -61,8 +48,6 @@ jobs:
       package: ${{ matrix.package }}
       product: ${{ matrix.product }}
       type: release
-      VERSION: ${{ needs.prepare.outputs.version }}
-      VERSIONL: ${{ needs.prepare.outputs.versionL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -92,6 +77,12 @@ jobs:
 
       - name: Setup Android build
         uses: ./.github/actions/setup-android
+
+      - name: Set build version
+        run: |
+          version="3.$(TZ=Asia/Shanghai date +%y%m%d%H)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "VERSIONL=$version" >> "$GITHUB_ENV"
 
       - name: Verify Cronet Bundle
         if: ${{ matrix.package == 'arm' }}
@@ -292,19 +283,18 @@ jobs:
 
   ci:
     name: CI
-    needs: [prepare, unit-tests, build, startup]
+    needs: [unit-tests, build, startup]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require all CI jobs to succeed
         env:
-          PREPARE_RESULT: ${{ needs.prepare.result }}
           UNIT_TEST_RESULT: ${{ needs.unit-tests.result }}
           APK_BUILD_RESULT: ${{ needs.build.result }}
           STARTUP_RESULT: ${{ needs.startup.result }}
         run: |
-          for result in "$PREPARE_RESULT" "$UNIT_TEST_RESULT" "$APK_BUILD_RESULT" "$STARTUP_RESULT"; do
+          for result in "$UNIT_TEST_RESULT" "$APK_BUILD_RESULT" "$STARTUP_RESULT"; do
             if [[ "$result" != "success" ]]; then
               echo "CI dependency did not succeed: $result"
               exit 1

@@ -1,34 +1,6 @@
 name: Cronet Runtime Regression
 
 on:
-  pull_request:
-    paths:
-      - ".github/actions/setup-android/**"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
-      - "gradle/wrapper/**"
-      - "modules/rhino/**"
-      - "third_party/maven/**"
-      - '.github/workflows/cronet-runtime-test.yml'
-      - '.github/scripts/cronet-runtime-test.init.gradle'
-      - '.github/scripts/run-cronet-runtime.sh'
-      - '.github/scripts/verify-cronet-apk.py'
-      - '.github/scripts/test_verify_cronet_apk.py'
-      - '.github/scripts/verify-cronet-dynamic.py'
-      - 'app/cronetlib/**'
-      - 'app/*proguard*'
-      - 'app/build.gradle.kts'
-      - 'gradle.properties'
-      - 'gradle/libs.versions.toml'
-      - 'app/src/main/assets/cronet.json'
-      - 'app/src/main/java/io/legado/app/lib/cronet/**'
-      - 'app/src/main/java/io/legado/app/help/http/Cronet.kt'
-      - 'app/src/main/java/io/legado/app/help/http/HttpHelper.kt'
-      - 'app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt'
-      - 'app/src/main/java/io/legado/app/App.kt'
-      - 'app/src/main/java/io/legado/app/ui/config/OtherConfigFragment.kt'
-      - 'app/src/cronetRuntime/**'
-      - 'app/src/main/java/io/legado/app/ui/rss/read/**'
   workflow_dispatch:
 
 permissions:

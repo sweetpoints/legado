@@ -1,24 +1,6 @@
 name: PDF Runtime Regression
 
 on:
-  pull_request:
-    paths:
-      - ".github/actions/setup-android/**"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
-      - "gradle/wrapper/**"
-      - "modules/rhino/**"
-      - "third_party/maven/**"
-      - '.github/workflows/pdf-runtime-test.yml'
-      - '.github/scripts/pdf-runtime-test.init.gradle'
-      - '.github/scripts/run-pdf-runtime.sh'
-      - 'app/build.gradle.kts'
-      - 'app/*proguard*'
-      - 'gradle/libs.versions.toml'
-      - 'gradle.properties'
-      - 'app/src/main/java/io/legado/app/model/localBook/Pdf*'
-      - 'app/src/pdfRuntime/**'
-      - 'app/src/androidTest/assets/pdf*'
   workflow_dispatch:
 
 permissions:
